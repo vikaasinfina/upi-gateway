@@ -442,6 +442,13 @@ Each merchant can open **Dashboard → Settings → Allowed redirect domains** a
 
 To use a return URL, include an HTTPS `redirect_url` when creating an order, for example `https://shop.example.com/payment/complete`. The API rejects the URL if no allowed domains have been saved or its hostname is outside the merchant's list. The checkout checks the allowlist again before redirecting, so removing a domain also prevents redirects for existing orders.
 
+The gateway appends `order_id`, `client_order_id` and `status` to the return URL. Customers arrive there in two situations:
+
+- `status=paid` — the payment was confirmed; the checkout redirects automatically.
+- `status=review` — on a manual-verification UPI account, the customer submitted their UTR and pressed **OK** on the "Thank you" dialog. The merchant has not confirmed the payment yet, so show the order as pending on your page and update it when the `order.paid` webhook arrives. Without a `redirect_url`, the **OK** button opens the gateway's own status board at `/pay/{order_id}/track` instead.
+
+The return URL's query string is not proof of payment: anyone can type it. Fulfil orders only from a verified `order.paid` webhook or `GET /api/v1/orders/{order_id}`.
+
 ### Create Payment Order
 
 **Request:**

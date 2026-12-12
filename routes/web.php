@@ -118,6 +118,7 @@ Route::get('/storage/{path}', PublicStorageController::class)->where('path', '.*
 // ── Public checkout pages ─────────────────────────────────────────────────────
 Route::get('/pay/{order}', [CheckoutController::class, 'show'])->name('pay.show');
 Route::get('/pay/{order}/status', [CheckoutController::class, 'status'])->middleware('throttle:40,1')->name('pay.status');
+Route::get('/pay/{order}/track', [CheckoutController::class, 'track'])->middleware('throttle:60,1')->name('pay.track');
 Route::post('/pay/{order}/start', [CheckoutController::class, 'start'])->middleware('throttle:20,1')->name('pay.start');
 Route::match(['get', 'post'], '/pay/{order}/return', [CheckoutController::class, 'return'])->middleware('throttle:30,1')->name('pay.return');
 Route::post('/pay/{order}/utr', [CheckoutController::class, 'submitUtr'])->middleware('throttle:10,1')->name('pay.utr');

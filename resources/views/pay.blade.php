@@ -94,8 +94,27 @@
                             <div class="flex justify-between px-4 py-3"><dt class="text-slate-500">Your UTR</dt><dd class="font-mono font-medium text-slate-900">{{ $order->customer_utr }}</dd></div>
                             <div class="flex justify-between px-4 py-3"><dt class="text-slate-500">Submitted</dt><dd class="font-medium text-slate-900">{{ $order->utr_submitted_at?->format('d M, h:i A') }}</dd></div>
                         </dl>
+                        <a href="{{ route('pay.track', $order) }}" class="btn btn-secondary mt-6">View payment status</a>
                         <p class="mt-6 text-xs text-slate-400">Don't pay again. You can close this page; the merchant will be notified once it's confirmed.</p>
                     </div>
+
+                    @if (session('utr_submitted'))
+                        {{-- One-time confirmation shown right after the customer submits their UTR. --}}
+                        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="utr-thanks-title">
+                            <div class="pop w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-pop ring-1 ring-slate-200">
+                                <div class="mx-auto grid place-items-center w-16 h-16 rounded-full bg-emerald-50 text-emerald-600">
+                                    <x-icon name="check" class="w-8 h-8" />
+                                </div>
+                                <h2 id="utr-thanks-title" class="mt-5 text-xl font-bold tracking-tight text-slate-900">Thank you! We've received your payment details</h2>
+                                <p class="mt-2 text-sm text-slate-500">{{ $merchant }} will confirm your payment of ₹{{ $amount }} with their bank. Once it's confirmed, your payment status will be updated.</p>
+                                <p class="mt-3 text-xs text-slate-400">Please don't pay again.</p>
+                                <a href="{{ $reviewContinueUrl ?? route('pay.track', $order) }}" class="btn btn-primary btn-lg w-full mt-6" autofocus>OK</a>
+                                @if (($reviewContinueUrl ?? null) && $reviewContinueUrl !== route('pay.track', $order))
+                                    <p class="mt-3 text-xs text-slate-400">You'll be taken back to {{ $merchant }} to follow your payment status.</p>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
                 @elseif ($order->status === 'expired')
                     <div class="flex-1 flex flex-col items-center justify-center text-center py-8">
                         <div class="grid place-items-center w-20 h-20 rounded-full bg-slate-100 text-slate-400"><x-icon name="clock" class="w-10 h-10" /></div>
