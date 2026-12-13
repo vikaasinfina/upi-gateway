@@ -377,4 +377,92 @@ class UtrReviewTest extends TestCase
             'received_amount' => 100.00,
         ])->assertSessionHasErrors('bank_utr');
     }
+    public function test_thank_you_dialog_appears_once_after_utr_submission_and_links_to_status_board(): void
+    {
+        $order = $this->order(499.00);
+
+        $this->followingRedirects()
+            ->post(route('pay.utr', $order), ['utr' => '412345678901'])
+            ->assertOk()
+            ->assertSee("Thank you! We've received your payment details", false)
+            ->assertSee(route('pay.track', $order), false);
+
+        // The dialog is a one-time flash; revisiting the checkout page does not show it again.
+        $this->get(route('pay.show', $order))
+            ->assertOk()
+            ->assertSee('Verifying your payment')
+            ->assertSee('View payment status')
+            ->assertDontSee("Thank you! We've received your payment details", false);
+    }
+
+    public function test_thank_you_dialog_sends_customer_to_merchant_page_when_redirect_url_is_set(): void
+    {
+        $this->merchant->update(['redirect_domains' => ['shop.example.com']]);
+        $order = app(OrderService::class)->create($this->merchant, [
+            'amount' => 499,
+            'client_order_id' => 'INV-42',
+            'redirect_url' => 'https://shop.example.com/payment/complete',
+        ]);
+
+        $expected = 'https://shop.example.com/payment/complete?'.http_build_query([
+            'order_id' => $order->order_no,
+            'client_order_id' => 'INV-42',
+            'status' => 'review',
+        ]);
+
+        $this->followingRedirects()
+            ->post(route('pay.utr', $order), ['utr' => '412345678901'])
+            ->assertOk()
+            ->assertSee("Thank you! We've received your payment details", false)
+            ->assertSee(e($expected), false)
+            ->assertSee("You'll be taken back to", false)
+            ->assertDontSee('href="'.route('pay.track', $order).'" class="btn btn-primary', false);
+
+        // If the merchant later removes the domain, OK falls back to the gateway's status board.
+        $this->merchant->update(['redirect_domains' => ['other.example.com']]);
+        $this->withSession(['utr_submitted' => true])
+            ->get(route('pay.show', $order))
+            ->assertSee('href="'.route('pay.track', $order).'" class="btn btn-primary', false)
+            ->assertDontSee('shop.example.com');
+    }
+
+    public function test_status_board_shows_order_details_and_follows_the_status(): void
+    {
+        $order = $this->order(499.00);
+
+        $this->get(route('pay.track', $order))
+            ->assertOk()
+            ->assertSee($order->order_no)
+            ->assertSee('Awaiting payment')
+            ->assertSee('Go to payment page');
+
+        $this->post(route('pay.utr', $order), ['utr' => '412345678901']);
+
+        $this->get(route('pay.track', $order))
+            ->assertOk()
+            ->assertSee('Pending confirmation')
+            ->assertSee('499.00')
+            ->assertSee('ravi@okaxis')
+            ->assertSee('412345678901')
+            ->assertSee('Payment details submitted');
+
+        $this->actingAs($this->merchant)->post(route('orders.approve-utr', $order), [
+            'bank_utr' => '412345678901',
+            'received_amount' => 499.00,
+        ])->assertSessionHasNoErrors();
+        auth()->logout();
+
+        $this->get(route('pay.track', $order))
+            ->assertOk()
+            ->assertSee('Paid')
+            ->assertDontSee('Pending confirmation')
+            ->assertSee('Your payment has been confirmed');
+    }
+
+    public function test_status_board_is_not_available_for_sandbox_orders(): void
+    {
+        $sandbox = app(OrderService::class)->create($this->merchant, ['amount' => 10], Order::SANDBOX);
+
+        $this->get(route('pay.track', $sandbox))->assertNotFound();
+    }
 }

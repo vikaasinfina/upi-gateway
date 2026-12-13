@@ -28,7 +28,15 @@ class CheckoutController extends Controller
             return redirect()->away($returnUrl);
         }
 
-        return view('pay', ['order' => $order->load('paymentAccount', 'user')]);
+        return view('pay', [
+            'order' => $order->load('paymentAccount', 'user'),
+            // Where the "thank you" dialog's OK button sends the customer once a UTR is
+            // under review: the merchant's own page (with status=review) when the order
+            // has an allowed redirect URL, otherwise the gateway's status board.
+            'reviewContinueUrl' => $order->status === Order::REVIEW
+                ? ($this->redirectUrl($order) ?? route('pay.track', $order))
+                : null,
+        ]);
     }
 
     /**
@@ -59,7 +67,27 @@ class CheckoutController extends Controller
 
         $this->orders->submitCustomerUtr($order->load('paymentAccount'), $data['utr']);
 
-        return redirect()->route('pay.show', $order);
+        // Shows the one-time "thank you" dialog on the checkout page.
+        return redirect()->route('pay.show', $order)->with('utr_submitted', true);
+    }
+
+    /**
+     * Customer-facing payment status board: order details and where the
+     * payment is in the confirmation process. Polls `pay.status` and reloads
+     * itself when the status changes.
+     */
+    public function track(Order $order)
+    {
+        $this->assertLive($order);
+
+        if ($order->isPending() && $order->expires_at !== null && $order->isPastExpiry()) {
+            $order = $this->orders->check($order);
+        }
+
+        return view('pay-status', [
+            'order' => $order->load('paymentAccount', 'user'),
+            'returnUrl' => $order->status === Order::PAID ? $this->redirectUrl($order) : null,
+        ]);
     }
 
     /**
